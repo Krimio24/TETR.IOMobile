@@ -67,6 +67,7 @@ struct VirtualGamepadView: View {
     @StateObject private var store = VirtualGamepadStore()
     @State private var showSettings = false
 
+    var lastWebHapticStatus: String = "Esperando señal de la web..."
     let onButtonStateChanged: (_ isPressed: Bool, _ spec: VirtualKeySpec) -> Void
     var onTestVibration: (() -> Void)? = nil
 
@@ -152,6 +153,10 @@ struct VirtualGamepadView: View {
                         }
                 }
 
+                Text("Señal web: \(lastWebHapticStatus)")
+                    .font(.caption2)
+                    .foregroundColor(.green)
+
                 HStack {
                     Button("Probar vibración") {
                         onTestVibration?()
@@ -193,6 +198,7 @@ private struct VirtualKeyButton: View {
     let containerSize: CGSize
     let opacity: Double
     let editMode: Bool
+    var lastWebHapticStatus: String = "Esperando señal de la web..."
     let onButtonStateChanged: (_ isPressed: Bool, _ spec: VirtualKeySpec) -> Void
     var onTestVibration: (() -> Void)? = nil
     let onDragEnd: () -> Void

@@ -12,6 +12,7 @@ struct ContentView: View {
                 .ignoresSafeArea()
 
             VirtualGamepadView(
+                lastWebHapticStatus: bridge.lastWebHapticStatus,
                 onButtonStateChanged: { isPressed, keySpec in
                     bridge.dispatchGamepadButton(
                         index: keySpec.gamepadButtonIndex,

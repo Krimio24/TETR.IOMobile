@@ -80,6 +80,7 @@ final class HapticsManager {
 final class WebViewControllerBridge: ObservableObject {
     weak var webView: WKWebView?
     let haptics = HapticsManager()
+    @Published var lastWebHapticStatus: String = "Esperando señal de la web..."
 
     func dispatchGamepadButton(index: Int, isPressed: Bool) {
         let js = "window.__setVirtual360Button && window.__setVirtual360Button(\(index), \(isPressed ? "true" : "false"));"
@@ -110,14 +111,15 @@ struct WebView: UIViewRepresentable {
             value: 0.0
         }));
 
-        function sendHaptics(duration, strong, weak) {
+        function sendHaptics(duration, strong, weak, source) {
             try {
                 if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.haptics) {
                     window.webkit.messageHandlers.haptics.postMessage({
                         action: 'play',
                         duration: duration,
                         strongMagnitude: strong,
-                        weakMagnitude: weak
+                        weakMagnitude: weak,
+                        source: source || 'unknown'
                     });
                 }
             } catch (e) {}
@@ -133,12 +135,16 @@ struct WebView: UIViewRepresentable {
             buttons: buttons,
             vibrationActuator: {
                 type: 'dual-rumble',
+                effects: ['dual-rumble'],
+                canPlayEffectType: function(effectType) {
+                    return effectType === 'dual-rumble';
+                },
                 playEffect: async function(type, params) {
                     const p = params || {};
                     const duration = Math.max(0, Math.min(2000, Number(p.duration) || 80));
                     const strong = Math.max(0, Math.min(1, Number(p.strongMagnitude) || 0));
                     const weak = Math.max(0, Math.min(1, Number(p.weakMagnitude) || 0));
-                    sendHaptics(duration, strong, weak);
+                    sendHaptics(duration, strong, weak, 'playEffect:' + type);
                     return 'complete';
                 },
                 reset: async function() {
@@ -152,11 +158,23 @@ struct WebView: UIViewRepresentable {
             },
             hapticActuators: [{
                 type: 'dual-rumble',
+                effects: ['dual-rumble'],
+                canPlayEffectType: function(effectType) {
+                    return effectType === 'dual-rumble';
+                },
                 pulse: async function(value, duration) {
                     const mag = Math.max(0, Math.min(1, Number(value) || 0.7));
                     const dur = Math.max(0, Math.min(2000, Number(duration) || 80));
-                    sendHaptics(dur, mag, mag);
+                    sendHaptics(dur, mag, mag, 'pulse');
                     return true;
+                },
+                playEffect: async function(type, params) {
+                    const p = params || {};
+                    const duration = Math.max(0, Math.min(2000, Number(p.duration) || 80));
+                    const strong = Math.max(0, Math.min(1, Number(p.strongMagnitude) || 0));
+                    const weak = Math.max(0, Math.min(1, Number(p.weakMagnitude) || 0));
+                    sendHaptics(duration, strong, weak, 'hapticActuator.playEffect');
+                    return 'complete';
                 }
             }]
         };
@@ -168,7 +186,7 @@ struct WebView: UIViewRepresentable {
                 value: function(pattern) {
                     const dur = Array.isArray(pattern) ? (Number(pattern[0]) || 60) : (Number(pattern) || 60);
                     if (dur > 0) {
-                        sendHaptics(dur, 0.85, 0.85);
+                        sendHaptics(dur, 0.85, 0.85, 'navigator.vibrate');
                     }
                     return true;
                 }
@@ -228,7 +246,7 @@ struct WebView: UIViewRepresentable {
     """
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(haptics: bridge.haptics)
+        Coordinator(bridge: bridge)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -261,10 +279,10 @@ struct WebView: UIViewRepresentable {
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
-        private let haptics: HapticsManager
+        private let bridge: WebViewControllerBridge
 
-        init(haptics: HapticsManager) {
-            self.haptics = haptics
+        init(bridge: WebViewControllerBridge) {
+            self.bridge = bridge
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -273,7 +291,7 @@ struct WebView: UIViewRepresentable {
                   let action = body["action"] as? String else { return }
 
             if action == "stop" {
-                haptics.stop()
+                bridge.haptics.stop()
                 return
             }
 
@@ -281,8 +299,10 @@ struct WebView: UIViewRepresentable {
                 let duration = (body["duration"] as? NSNumber)?.doubleValue ?? 80.0
                 let strong = (body["strongMagnitude"] as? NSNumber)?.doubleValue ?? 0.5
                 let weak = (body["weakMagnitude"] as? NSNumber)?.doubleValue ?? 0.5
+                let source = body["source"] as? String ?? "web"
                 DispatchQueue.main.async {
-                    self.haptics.playRumble(durationMs: duration, strongMagnitude: strong, weakMagnitude: weak)
+                    self.bridge.lastWebHapticStatus = "\(source) (\(Int(duration))ms, s:\(String(format: "%.2f", strong)), w:\(String(format: "%.2f", weak)))"
+                    self.bridge.haptics.playRumble(durationMs: duration, strongMagnitude: strong, weakMagnitude: weak)
                 }
             }
         }

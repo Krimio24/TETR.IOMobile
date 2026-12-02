@@ -55,6 +55,10 @@ class MainActivity : AppCompatActivity() {
                     buttons: buttons,
                     vibrationActuator: {
                         type: 'dual-rumble',
+                        effects: ['dual-rumble'],
+                        canPlayEffectType: function(effectType) {
+                            return effectType === 'dual-rumble';
+                        },
                         playEffect: async function(type, params) {
                             const p = params || {};
                             const duration = Math.max(0, Math.min(2000, Number(p.duration) || 80));
@@ -78,6 +82,10 @@ class MainActivity : AppCompatActivity() {
                     },
                     hapticActuators: [{
                         type: 'dual-rumble',
+                        effects: ['dual-rumble'],
+                        canPlayEffectType: function(effectType) {
+                            return effectType === 'dual-rumble';
+                        },
                         pulse: async function(value, duration) {
                             const mag = Math.max(0, Math.min(1, Number(value) || 0.7));
                             const dur = Math.max(0, Math.min(2000, Number(duration) || 80));

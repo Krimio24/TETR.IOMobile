@@ -14,12 +14,12 @@ struct VirtualKeySpec: Identifiable, Codable, Equatable {
         VirtualKeySpec(id: "right", label: "▶", gamepadName: "D-Pad Right", gamepadButtonIndex: 15, xRatio: 0.18, yRatio: 0.65, visible: true),
         VirtualKeySpec(id: "down", label: "▼", gamepadName: "D-Pad Down", gamepadButtonIndex: 13, xRatio: 0.11, yRatio: 0.86, visible: true),
         VirtualKeySpec(id: "hard_drop", label: "⤓", gamepadName: "D-Pad Up", gamepadButtonIndex: 12, xRatio: 0.11, yRatio: 0.44, visible: true),
-        VirtualKeySpec(id: "rot_ccw", label: "B / ↺", gamepadName: "Xbox B", gamepadButtonIndex: 1, xRatio: 0.76, yRatio: 0.74, visible: true),
-        VirtualKeySpec(id: "rot_cw", label: "A / ↻", gamepadName: "Xbox A", gamepadButtonIndex: 0, xRatio: 0.89, yRatio: 0.68, visible: true),
-        VirtualKeySpec(id: "hold", label: "LB", gamepadName: "Xbox LB", gamepadButtonIndex: 4, xRatio: 0.86, yRatio: 0.44, visible: true),
-        VirtualKeySpec(id: "rot_180", label: "X", gamepadName: "Xbox X", gamepadButtonIndex: 2, xRatio: 0.65, yRatio: 0.82, visible: false),
-        VirtualKeySpec(id: "retry", label: "BACK", gamepadName: "Xbox Back", gamepadButtonIndex: 8, xRatio: 0.03, yRatio: 0.22, visible: false),
-        VirtualKeySpec(id: "esc", label: "START", gamepadName: "Xbox Start", gamepadButtonIndex: 9, xRatio: 0.03, yRatio: 0.05, visible: true)
+        VirtualKeySpec(id: "rot_ccw", label: "↺", gamepadName: "Xbox B", gamepadButtonIndex: 1, xRatio: 0.76, yRatio: 0.74, visible: true),
+        VirtualKeySpec(id: "rot_cw", label: "↻", gamepadName: "Xbox A", gamepadButtonIndex: 0, xRatio: 0.89, yRatio: 0.68, visible: true),
+        VirtualKeySpec(id: "hold", label: "HOLD", gamepadName: "Xbox LB", gamepadButtonIndex: 4, xRatio: 0.86, yRatio: 0.44, visible: true),
+        VirtualKeySpec(id: "rot_180", label: "180°", gamepadName: "Xbox X", gamepadButtonIndex: 2, xRatio: 0.65, yRatio: 0.82, visible: false),
+        VirtualKeySpec(id: "retry", label: "↻R", gamepadName: "Xbox Back", gamepadButtonIndex: 8, xRatio: 0.03, yRatio: 0.22, visible: false),
+        VirtualKeySpec(id: "esc", label: "ESC", gamepadName: "Xbox Start", gamepadButtonIndex: 9, xRatio: 0.03, yRatio: 0.05, visible: true)
     ]
 }
 
@@ -36,7 +36,7 @@ final class VirtualGamepadStore: ObservableObject {
     }
     @Published var editMode: Bool = false
 
-    private let keysStorageKey = "tetrio_virtual_360_v1"
+    private let keysStorageKey = "tetrio_virtual_360_v2"
 
     init() {
         self.overlayEnabled = UserDefaults.standard.object(forKey: "overlay_enabled") as? Bool ?? true
@@ -68,6 +68,7 @@ struct VirtualGamepadView: View {
     @State private var showSettings = false
 
     let onButtonStateChanged: (_ isPressed: Bool, _ spec: VirtualKeySpec) -> Void
+    var onTestVibration: (() -> Void)? = nil
 
     var body: some View {
         GeometryReader { geo in
@@ -152,6 +153,15 @@ struct VirtualGamepadView: View {
                 }
 
                 HStack {
+                    Button("Probar vibración") {
+                        onTestVibration?()
+                    }
+                    .buttonStyle(.bordered)
+
+                    Spacer()
+                }
+
+                HStack {
                     Button("Restaurar") {
                         store.resetDefaults()
                     }
@@ -184,6 +194,7 @@ private struct VirtualKeyButton: View {
     let opacity: Double
     let editMode: Bool
     let onButtonStateChanged: (_ isPressed: Bool, _ spec: VirtualKeySpec) -> Void
+    var onTestVibration: (() -> Void)? = nil
     let onDragEnd: () -> Void
 
     @State private var isPressed = false

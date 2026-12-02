@@ -40,12 +40,12 @@ class VirtualKeyOverlay(
         VirtualKeySpec("right", "▶", "D-Pad Right", 15, 0.20f, 0.72f, true),
         VirtualKeySpec("down", "▼", "D-Pad Down", 13, 0.13f, 0.84f, true),
         VirtualKeySpec("hard_drop", "⤓", "D-Pad Up", 12, 0.13f, 0.60f, true),
-        VirtualKeySpec("rot_ccw", "B / ↺", "Xbox B", 1, 0.72f, 0.78f, true),
-        VirtualKeySpec("rot_cw", "A / ↻", "Xbox A", 0, 0.85f, 0.72f, true),
-        VirtualKeySpec("hold", "LB", "Xbox LB", 4, 0.78f, 0.58f, true),
-        VirtualKeySpec("rot_180", "X", "Xbox X", 2, 0.62f, 0.84f, false),
-        VirtualKeySpec("retry", "BACK", "Xbox Back", 8, 0.06f, 0.14f, false),
-        VirtualKeySpec("esc", "START", "Xbox Start", 9, 0.06f, 0.04f, true)
+        VirtualKeySpec("rot_ccw", "↺", "Xbox B", 1, 0.72f, 0.78f, true),
+        VirtualKeySpec("rot_cw", "↻", "Xbox A", 0, 0.85f, 0.72f, true),
+        VirtualKeySpec("hold", "HOLD", "Xbox LB", 4, 0.78f, 0.58f, true),
+        VirtualKeySpec("rot_180", "180°", "Xbox X", 2, 0.62f, 0.84f, false),
+        VirtualKeySpec("retry", "↻R", "Xbox Back", 8, 0.06f, 0.14f, false),
+        VirtualKeySpec("esc", "ESC", "Xbox Start", 9, 0.06f, 0.04f, true)
     )
 
     private var overlayEnabled: Boolean = prefs.getBoolean("overlay_enabled", true)

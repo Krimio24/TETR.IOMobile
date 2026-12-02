@@ -75,19 +75,35 @@ class MainActivity : AppCompatActivity() {
                             }
                             return 'complete';
                         }
-                    }
+                    },
+                    hapticActuators: [{
+                        type: 'dual-rumble',
+                        pulse: async function(value, duration) {
+                            const mag = Math.max(0, Math.min(1, Number(value) || 0.7));
+                            const dur = Math.max(0, Math.min(2000, Number(duration) || 80));
+                            if (window.AndroidHaptics) {
+                                window.AndroidHaptics.vibrate(dur, mag, mag);
+                            } else if (navigator.vibrate) {
+                                navigator.vibrate(dur);
+                            }
+                            return true;
+                        }
+                    }]
                 };
 
                 const origGetGamepads = navigator.getGamepads ? navigator.getGamepads.bind(navigator) : (() => []);
-                navigator.getGamepads = function() {
-                    const list = Array.from(origGetGamepads() || []);
+                const patchedGetGamepads = function() {
+                    let list = [];
+                    try { list = Array.from(origGetGamepads() || []); } catch (e) {}
                     list[0] = virtualPad;
                     return list;
                 };
+                try { Object.defineProperty(Navigator.prototype, 'getGamepads', { configurable: true, writable: true, value: patchedGetGamepads }); } catch (e) {}
+                try { Object.defineProperty(navigator, 'getGamepads', { configurable: true, writable: true, value: patchedGetGamepads }); } catch (e) {}
 
                 let announced = false;
-                function announceGamepad() {
-                    if (announced) return;
+                function announceGamepad(force) {
+                    if (announced && !force) return;
                     announced = true;
                     try {
                         const evt = new Event('gamepadconnected');
@@ -97,7 +113,7 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 window.__setVirtual360Button = function(btnIndex, isPressed) {
-                    announceGamepad();
+                    announceGamepad(false);
                     const b = buttons[btnIndex];
                     if (!b) return;
                     b.pressed = !!isPressed;
@@ -106,7 +122,11 @@ class MainActivity : AppCompatActivity() {
                     virtualPad.timestamp = performance.now();
                 };
 
-                setTimeout(announceGamepad, 800);
+                window.addEventListener('load', function() {
+                    announceGamepad(true);
+                    setTimeout(function() { announceGamepad(true); }, 1000);
+                });
+                setTimeout(function() { announceGamepad(false); }, 800);
             })();
         """.trimIndent()
     }

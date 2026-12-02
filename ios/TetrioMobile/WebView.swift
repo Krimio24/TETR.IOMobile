@@ -2,6 +2,7 @@ import SwiftUI
 import WebKit
 import CoreHaptics
 import UIKit
+import AudioToolbox
 
 final class HapticsManager {
     private var engine: CHHapticEngine?
@@ -14,6 +15,8 @@ final class HapticsManager {
         guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
         do {
             let hapticEngine = try CHHapticEngine()
+            hapticEngine.playsHapticsOnly = true
+            hapticEngine.isAutoShutdownEnabled = false
             hapticEngine.resetHandler = { [weak self] in
                 try? self?.engine?.start()
             }
@@ -28,29 +31,34 @@ final class HapticsManager {
     }
 
     func playRumble(durationMs: Double, strongMagnitude: Double, weakMagnitude: Double) {
-        let clampedDuration = min(max(durationMs / 1000.0, 0.015), 2.0)
+        let clampedDuration = min(max(durationMs / 1000.0, 0.025), 2.0)
         let intensityValue = Float(min(max(max(strongMagnitude, weakMagnitude), 0.0), 1.0))
         guard intensityValue > 0.01 else { return }
 
-        let sharpnessValue: Float = weakMagnitude > strongMagnitude ? 0.85 : 0.35
+        let sharpnessValue: Float = weakMagnitude > strongMagnitude ? 0.85 : 0.4
 
-        if let engine = engine, CHHapticEngine.capabilitiesForHardware().supportsHaptics {
-            do {
-                try engine.start()
-                let intensity = CHHapticEventParameter(parameterID: .hapticIntensity, value: intensityValue)
-                let sharpness = CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpnessValue)
-                let event = CHHapticEvent(
-                    eventType: .hapticContinuous,
-                    parameters: [intensity, sharpness],
-                    relativeTime: 0,
-                    duration: clampedDuration
-                )
-                let pattern = try CHHapticPattern(events: [event], parameters: [])
-                let player = try engine.makePlayer(with: pattern)
-                try player.start(atTime: CHHapticTimeImmediate)
-                return
-            } catch {
-                // Fallback below
+        if CHHapticEngine.capabilitiesForHardware().supportsHaptics {
+            if engine == nil {
+                setupEngine()
+            }
+            if let engine = engine {
+                do {
+                    try engine.start()
+                    let intensity = CHHapticEventParameter(parameterID: .hapticIntensity, value: intensityValue)
+                    let sharpness = CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpnessValue)
+                    let event = CHHapticEvent(
+                        eventType: .hapticContinuous,
+                        parameters: [intensity, sharpness],
+                        relativeTime: 0,
+                        duration: clampedDuration
+                    )
+                    let pattern = try CHHapticPattern(events: [event], parameters: [])
+                    let player = try engine.makePlayer(with: pattern)
+                    try player.start(atTime: CHHapticTimeImmediate)
+                    return
+                } catch {
+                    // Fallback below
+                }
             }
         }
 
@@ -58,6 +66,10 @@ final class HapticsManager {
         let generator = UIImpactFeedbackGenerator(style: style)
         generator.prepare()
         generator.impactOccurred(intensity: CGFloat(intensityValue))
+
+        if durationMs >= 180 && intensityValue >= 0.7 {
+            AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+        }
     }
 
     func stop() {
@@ -67,11 +79,18 @@ final class HapticsManager {
 
 final class WebViewControllerBridge: ObservableObject {
     weak var webView: WKWebView?
+    let haptics = HapticsManager()
 
     func dispatchGamepadButton(index: Int, isPressed: Bool) {
         let js = "window.__setVirtual360Button && window.__setVirtual360Button(\(index), \(isPressed ? "true" : "false"));"
         DispatchQueue.main.async {
             self.webView?.evaluateJavaScript(js, completionHandler: nil)
+        }
+    }
+
+    func testVibration() {
+        DispatchQueue.main.async {
+            self.haptics.playRumble(durationMs: 180, strongMagnitude: 0.9, weakMagnitude: 0.9)
         }
     }
 }
@@ -130,27 +149,58 @@ struct WebView: UIViewRepresentable {
                     } catch (e) {}
                     return 'complete';
                 }
-            }
+            },
+            hapticActuators: [{
+                type: 'dual-rumble',
+                pulse: async function(value, duration) {
+                    const mag = Math.max(0, Math.min(1, Number(value) || 0.7));
+                    const dur = Math.max(0, Math.min(2000, Number(duration) || 80));
+                    sendHaptics(dur, mag, mag);
+                    return true;
+                }
+            }]
         };
 
-        navigator.vibrate = function(pattern) {
-            const dur = Array.isArray(pattern) ? (Number(pattern[0]) || 60) : (Number(pattern) || 60);
-            if (dur > 0) {
-                sendHaptics(dur, 0.8, 0.8);
-            }
-            return true;
-        };
+        try {
+            Object.defineProperty(navigator, 'vibrate', {
+                configurable: true,
+                writable: true,
+                value: function(pattern) {
+                    const dur = Array.isArray(pattern) ? (Number(pattern[0]) || 60) : (Number(pattern) || 60);
+                    if (dur > 0) {
+                        sendHaptics(dur, 0.85, 0.85);
+                    }
+                    return true;
+                }
+            });
+        } catch (e) {}
 
         const origGetGamepads = navigator.getGamepads ? navigator.getGamepads.bind(navigator) : (() => []);
-        navigator.getGamepads = function() {
-            const list = Array.from(origGetGamepads() || []);
+        const patchedGetGamepads = function() {
+            let list = [];
+            try { list = Array.from(origGetGamepads() || []); } catch (e) {}
             list[0] = virtualPad;
             return list;
         };
 
+        try {
+            Object.defineProperty(Navigator.prototype, 'getGamepads', {
+                configurable: true,
+                writable: true,
+                value: patchedGetGamepads
+            });
+        } catch (e) {}
+        try {
+            Object.defineProperty(navigator, 'getGamepads', {
+                configurable: true,
+                writable: true,
+                value: patchedGetGamepads
+            });
+        } catch (e) {}
+
         let announced = false;
-        function announceGamepad() {
-            if (announced) return;
+        function announceGamepad(force) {
+            if (announced && !force) return;
             announced = true;
             try {
                 const evt = new Event('gamepadconnected');
@@ -160,7 +210,7 @@ struct WebView: UIViewRepresentable {
         }
 
         window.__setVirtual360Button = function(btnIndex, isPressed) {
-            announceGamepad();
+            announceGamepad(false);
             const b = buttons[btnIndex];
             if (!b) return;
             b.pressed = !!isPressed;
@@ -169,12 +219,16 @@ struct WebView: UIViewRepresentable {
             virtualPad.timestamp = performance.now();
         };
 
-        setTimeout(announceGamepad, 800);
+        window.addEventListener('load', function() {
+            announceGamepad(true);
+            setTimeout(function() { announceGamepad(true); }, 1000);
+        });
+        setTimeout(function() { announceGamepad(false); }, 800);
     })();
     """
 
     func makeCoordinator() -> Coordinator {
-        Coordinator()
+        Coordinator(haptics: bridge.haptics)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -207,7 +261,11 @@ struct WebView: UIViewRepresentable {
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
-        private let haptics = HapticsManager()
+        private let haptics: HapticsManager
+
+        init(haptics: HapticsManager) {
+            self.haptics = haptics
+        }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard message.name == "haptics",
@@ -220,9 +278,9 @@ struct WebView: UIViewRepresentable {
             }
 
             if action == "play" {
-                let duration = body["duration"] as? Double ?? 80.0
-                let strong = body["strongMagnitude"] as? Double ?? 0.5
-                let weak = body["weakMagnitude"] as? Double ?? 0.5
+                let duration = (body["duration"] as? NSNumber)?.doubleValue ?? 80.0
+                let strong = (body["strongMagnitude"] as? NSNumber)?.doubleValue ?? 0.5
+                let weak = (body["weakMagnitude"] as? NSNumber)?.doubleValue ?? 0.5
                 DispatchQueue.main.async {
                     self.haptics.playRumble(durationMs: duration, strongMagnitude: strong, weakMagnitude: weak)
                 }

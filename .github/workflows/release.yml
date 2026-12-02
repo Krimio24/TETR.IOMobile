@@ -1,0 +1,105 @@
+name: Build & Release (Android + iOS)
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Build Android APK
+        working-directory: android
+        run: gradle assembleDebug --no-daemon
+
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk TetrioMobile-android.apk
+
+      - name: Upload Android Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TetrioMobile-android-apk
+          path: TetrioMobile-android.apk
+
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build iOS App (Unsigned)
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project TetrioMobile.xcodeproj \
+            -scheme TetrioMobile \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_REQUIRED=NO \
+            CODE_SIGN_ALLOWED=NO \
+            clean build
+
+      - name: Package Unsigned IPA
+        run: |
+          mkdir -p ios/build/Payload
+          cp -R ios/build/DerivedData/Build/Products/Release-iphoneos/TetrioMobile.app ios/build/Payload/
+          cd ios/build
+          zip -r ../../TetrioMobile-ios-unsigned.ipa Payload
+
+      - name: Upload iOS Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TetrioMobile-ios-unsigned-ipa
+          path: TetrioMobile-ios-unsigned.ipa
+
+  release:
+    needs: [ build-android, build-ios ]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Android Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: TetrioMobile-android-apk
+
+      - name: Download iOS Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: TetrioMobile-ios-unsigned-ipa
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            TetrioMobile-android.apk
+            TetrioMobile-ios-unsigned.ipa

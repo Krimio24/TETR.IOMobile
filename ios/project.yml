@@ -1,0 +1,17 @@
+name: TetrioMobile
+options:
+  bundleIdPrefix: com.tetriomobile
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  TetrioMobile:
+    type: application
+    platform: iOS
+    sources:
+      - path: TetrioMobile
+    settings:
+      base:
+        INFOPLIST_FILE: TetrioMobile/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: com.tetriomobile.app
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1,2"

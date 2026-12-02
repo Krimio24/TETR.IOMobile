@@ -3,24 +3,23 @@ import SwiftUI
 struct VirtualKeySpec: Identifiable, Codable, Equatable {
     let id: String
     let label: String
-    let key: String
-    let code: String
-    let keyCode: Int
+    let gamepadName: String
+    let gamepadButtonIndex: Int
     var xRatio: Double
     var yRatio: Double
     var visible: Bool
 
     static let defaults: [VirtualKeySpec] = [
-        VirtualKeySpec(id: "left", label: "◀", key: "ArrowLeft", code: "ArrowLeft", keyCode: 37, xRatio: 0.04, yRatio: 0.65, visible: true),
-        VirtualKeySpec(id: "right", label: "▶", key: "ArrowRight", code: "ArrowRight", keyCode: 39, xRatio: 0.18, yRatio: 0.65, visible: true),
-        VirtualKeySpec(id: "down", label: "▼", key: "ArrowDown", code: "ArrowDown", keyCode: 40, xRatio: 0.11, yRatio: 0.86, visible: true),
-        VirtualKeySpec(id: "hard_drop", label: "⤓", key: " ", code: "Space", keyCode: 32, xRatio: 0.11, yRatio: 0.44, visible: true),
-        VirtualKeySpec(id: "rot_ccw", label: "↺", key: "z", code: "KeyZ", keyCode: 90, xRatio: 0.76, yRatio: 0.74, visible: true),
-        VirtualKeySpec(id: "rot_cw", label: "↻", key: "ArrowUp", code: "ArrowUp", keyCode: 38, xRatio: 0.89, yRatio: 0.68, visible: true),
-        VirtualKeySpec(id: "hold", label: "HOLD", key: "c", code: "KeyC", keyCode: 67, xRatio: 0.86, yRatio: 0.44, visible: true),
-        VirtualKeySpec(id: "rot_180", label: "180°", key: "a", code: "KeyA", keyCode: 65, xRatio: 0.65, yRatio: 0.82, visible: false),
-        VirtualKeySpec(id: "retry", label: "↻R", key: "r", code: "KeyR", keyCode: 82, xRatio: 0.03, yRatio: 0.22, visible: false),
-        VirtualKeySpec(id: "esc", label: "ESC", key: "Escape", code: "Escape", keyCode: 27, xRatio: 0.03, yRatio: 0.05, visible: true)
+        VirtualKeySpec(id: "left", label: "◀", gamepadName: "D-Pad Left", gamepadButtonIndex: 14, xRatio: 0.04, yRatio: 0.65, visible: true),
+        VirtualKeySpec(id: "right", label: "▶", gamepadName: "D-Pad Right", gamepadButtonIndex: 15, xRatio: 0.18, yRatio: 0.65, visible: true),
+        VirtualKeySpec(id: "down", label: "▼", gamepadName: "D-Pad Down", gamepadButtonIndex: 13, xRatio: 0.11, yRatio: 0.86, visible: true),
+        VirtualKeySpec(id: "hard_drop", label: "⤓", gamepadName: "D-Pad Up", gamepadButtonIndex: 12, xRatio: 0.11, yRatio: 0.44, visible: true),
+        VirtualKeySpec(id: "rot_ccw", label: "B / ↺", gamepadName: "Xbox B", gamepadButtonIndex: 1, xRatio: 0.76, yRatio: 0.74, visible: true),
+        VirtualKeySpec(id: "rot_cw", label: "A / ↻", gamepadName: "Xbox A", gamepadButtonIndex: 0, xRatio: 0.89, yRatio: 0.68, visible: true),
+        VirtualKeySpec(id: "hold", label: "LB", gamepadName: "Xbox LB", gamepadButtonIndex: 4, xRatio: 0.86, yRatio: 0.44, visible: true),
+        VirtualKeySpec(id: "rot_180", label: "X", gamepadName: "Xbox X", gamepadButtonIndex: 2, xRatio: 0.65, yRatio: 0.82, visible: false),
+        VirtualKeySpec(id: "retry", label: "BACK", gamepadName: "Xbox Back", gamepadButtonIndex: 8, xRatio: 0.03, yRatio: 0.22, visible: false),
+        VirtualKeySpec(id: "esc", label: "START", gamepadName: "Xbox Start", gamepadButtonIndex: 9, xRatio: 0.03, yRatio: 0.05, visible: true)
     ]
 }
 
@@ -37,7 +36,7 @@ final class VirtualGamepadStore: ObservableObject {
     }
     @Published var editMode: Bool = false
 
-    private let keysStorageKey = "tetrio_virtual_keys_v1"
+    private let keysStorageKey = "tetrio_virtual_360_v1"
 
     init() {
         self.overlayEnabled = UserDefaults.standard.object(forKey: "overlay_enabled") as? Bool ?? true
@@ -68,7 +67,7 @@ struct VirtualGamepadView: View {
     @StateObject private var store = VirtualGamepadStore()
     @State private var showSettings = false
 
-    let onKeyEvent: (_ eventType: String, _ spec: VirtualKeySpec) -> Void
+    let onButtonStateChanged: (_ isPressed: Bool, _ spec: VirtualKeySpec) -> Void
 
     var body: some View {
         GeometryReader { geo in
@@ -84,7 +83,7 @@ struct VirtualGamepadView: View {
                                 containerSize: geo.size,
                                 opacity: store.editMode ? 0.92 : store.buttonOpacity,
                                 editMode: store.editMode,
-                                onKeyEvent: onKeyEvent,
+                                onButtonStateChanged: onButtonStateChanged,
                                 onDragEnd: { store.saveKeys() }
                             )
                         }
@@ -145,7 +144,7 @@ struct VirtualGamepadView: View {
                     .foregroundColor(.white)
 
                 ForEach($store.keys) { $spec in
-                    Toggle("\(spec.label) (\(spec.code))", isOn: $spec.visible)
+                    Toggle("\(spec.label) (\(spec.gamepadName))", isOn: $spec.visible)
                         .foregroundColor(.white)
                         .onChange(of: spec.visible) { _ in
                             store.saveKeys()
@@ -184,7 +183,7 @@ private struct VirtualKeyButton: View {
     let containerSize: CGSize
     let opacity: Double
     let editMode: Bool
-    let onKeyEvent: (_ eventType: String, _ spec: VirtualKeySpec) -> Void
+    let onButtonStateChanged: (_ isPressed: Bool, _ spec: VirtualKeySpec) -> Void
     let onDragEnd: () -> Void
 
     @State private var isPressed = false
@@ -229,7 +228,7 @@ private struct VirtualKeyButton: View {
                             }
                         } else if !isPressed {
                             isPressed = true
-                            onKeyEvent("keydown", spec)
+                            onButtonStateChanged(true, spec)
                         }
                     }
                     .onEnded { _ in
@@ -238,7 +237,7 @@ private struct VirtualKeyButton: View {
                             onDragEnd()
                         } else if isPressed {
                             isPressed = false
-                            onKeyEvent("keyup", spec)
+                            onButtonStateChanged(false, spec)
                         }
                     }
             )

@@ -1,12 +1,17 @@
 package com.tetriomobile.app
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -18,6 +23,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
 
@@ -26,6 +33,116 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val TARGET_URL = "https://tetr.io/"
+
+        private val VIRTUAL_360_SHIM_JS = """
+            (function() {
+                if (window.__virtual360Installed) return;
+                window.__virtual360Installed = true;
+
+                const buttons = Array.from({ length: 17 }, () => ({
+                    pressed: false,
+                    touched: false,
+                    value: 0.0
+                }));
+
+                const virtualPad = {
+                    id: 'Xbox 360 Controller (XInput STANDARD GAMEPAD)',
+                    index: 0,
+                    connected: true,
+                    timestamp: performance.now(),
+                    mapping: 'standard',
+                    axes: [0.0, 0.0, 0.0, 0.0],
+                    buttons: buttons,
+                    vibrationActuator: {
+                        type: 'dual-rumble',
+                        playEffect: async function(type, params) {
+                            const p = params || {};
+                            const duration = Math.max(0, Math.min(2000, Number(p.duration) || 80));
+                            const strong = Math.max(0, Math.min(1, Number(p.strongMagnitude) || 0));
+                            const weak = Math.max(0, Math.min(1, Number(p.weakMagnitude) || 0));
+                            if (window.AndroidHaptics) {
+                                window.AndroidHaptics.vibrate(duration, strong, weak);
+                            } else if (navigator.vibrate) {
+                                navigator.vibrate(duration);
+                            }
+                            return 'complete';
+                        },
+                        reset: async function() {
+                            if (window.AndroidHaptics) {
+                                window.AndroidHaptics.cancel();
+                            } else if (navigator.vibrate) {
+                                navigator.vibrate(0);
+                            }
+                            return 'complete';
+                        }
+                    }
+                };
+
+                const origGetGamepads = navigator.getGamepads ? navigator.getGamepads.bind(navigator) : (() => []);
+                navigator.getGamepads = function() {
+                    const list = Array.from(origGetGamepads() || []);
+                    list[0] = virtualPad;
+                    return list;
+                };
+
+                let announced = false;
+                function announceGamepad() {
+                    if (announced) return;
+                    announced = true;
+                    try {
+                        const evt = new Event('gamepadconnected');
+                        Object.defineProperty(evt, 'gamepad', { value: virtualPad });
+                        window.dispatchEvent(evt);
+                    } catch (e) {}
+                }
+
+                window.__setVirtual360Button = function(btnIndex, isPressed) {
+                    announceGamepad();
+                    const b = buttons[btnIndex];
+                    if (!b) return;
+                    b.pressed = !!isPressed;
+                    b.touched = !!isPressed;
+                    b.value = isPressed ? 1.0 : 0.0;
+                    virtualPad.timestamp = performance.now();
+                };
+
+                setTimeout(announceGamepad, 800);
+            })();
+        """.trimIndent()
+    }
+
+    inner class AndroidHapticsBridge {
+        private val vibrator: Vibrator? by lazy {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val mgr = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                mgr?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+        }
+
+        @JavascriptInterface
+        fun vibrate(durationMs: Double, strongMagnitude: Double, weakMagnitude: Double) {
+            val vib = vibrator ?: return
+            if (!vib.hasVibrator()) return
+            val dur = durationMs.roundToInt().coerceIn(10, 2000).toLong()
+            val mag = max(strongMagnitude, weakMagnitude).coerceIn(0.0, 1.0)
+            if (mag <= 0.01) return
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val amp = (mag * 255.0).roundToInt().coerceIn(1, 255)
+                vib.vibrate(VibrationEffect.createOneShot(dur, amp))
+            } else {
+                @Suppress("DEPRECATION")
+                vib.vibrate(dur)
+            }
+        }
+
+        @JavascriptInterface
+        fun cancel() {
+            vibrator?.cancel()
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -61,8 +178,20 @@ class MainActivity : AppCompatActivity() {
                 displayZoomControls = false
             }
 
+            addJavascriptInterface(AndroidHapticsBridge(), "AndroidHaptics")
+
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    view?.evaluateJavascript(VIRTUAL_360_SHIM_JS, null)
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    view?.evaluateJavascript(VIRTUAL_360_SHIM_JS, null)
+                }
+
                 override fun shouldOverrideUrlLoading(
                     view: WebView?,
                     request: WebResourceRequest?
@@ -78,8 +207,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        overlay = VirtualKeyOverlay(this) { eventType, keySpec ->
-            dispatchKeyToWebView(eventType, keySpec)
+        overlay = VirtualKeyOverlay(this) { isPressed, spec ->
+            dispatchGamepadButtonToWebView(isPressed, spec)
         }
 
         root.addView(webView)
@@ -106,27 +235,9 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
-    private fun dispatchKeyToWebView(eventType: String, spec: VirtualKeySpec) {
-        val js = """
-            (function() {
-                var evt = new KeyboardEvent('$eventType', {
-                    key: ${jsonQuote(spec.key)},
-                    code: ${jsonQuote(spec.code)},
-                    keyCode: ${spec.keyCode},
-                    which: ${spec.keyCode},
-                    bubbles: true,
-                    cancelable: true
-                });
-                (document.activeElement || document).dispatchEvent(evt);
-                window.dispatchEvent(evt);
-            })();
-        """.trimIndent()
+    private fun dispatchGamepadButtonToWebView(isPressed: Boolean, spec: VirtualKeySpec) {
+        val js = "window.__setVirtual360Button && window.__setVirtual360Button(${spec.gamepadButtonIndex}, $isPressed);"
         webView.evaluateJavascript(js, null)
-    }
-
-    private fun jsonQuote(value: String): String {
-        val escaped = value.replace("\\", "\\\\").replace("'", "\\'")
-        return "'$escaped'"
     }
 
     private fun enableImmersiveFullscreen() {

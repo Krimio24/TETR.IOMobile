@@ -11,12 +11,10 @@ struct ContentView: View {
             WebView(url: targetURL, bridge: bridge)
                 .ignoresSafeArea()
 
-            VirtualGamepadView { eventType, keySpec in
-                bridge.dispatchKey(
-                    eventType: eventType,
-                    key: keySpec.key,
-                    code: keySpec.code,
-                    keyCode: keySpec.keyCode
+            VirtualGamepadView { isPressed, keySpec in
+                bridge.dispatchGamepadButton(
+                    index: keySpec.gamepadButtonIndex,
+                    isPressed: isPressed
                 )
             }
         }

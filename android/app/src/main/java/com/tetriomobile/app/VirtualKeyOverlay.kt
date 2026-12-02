@@ -21,9 +21,8 @@ import kotlin.math.roundToInt
 data class VirtualKeySpec(
     val id: String,
     val label: String,
-    val key: String,
-    val code: String,
-    val keyCode: Int,
+    val gamepadName: String,
+    val gamepadButtonIndex: Int,
     val defaultXRatio: Float,
     val defaultYRatio: Float,
     val defaultVisible: Boolean = true
@@ -31,22 +30,22 @@ data class VirtualKeySpec(
 
 class VirtualKeyOverlay(
     context: Context,
-    private val onKeyEvent: (eventType: String, spec: VirtualKeySpec) -> Unit
+    private val onButtonStateChanged: (isPressed: Boolean, spec: VirtualKeySpec) -> Unit
 ) : FrameLayout(context) {
 
     private val prefs = context.getSharedPreferences("tetrio_virtual_keys", Context.MODE_PRIVATE)
 
     private val defaultKeys = listOf(
-        VirtualKeySpec("left", "◀", "ArrowLeft", "ArrowLeft", 37, 0.06f, 0.72f, true),
-        VirtualKeySpec("right", "▶", "ArrowRight", "ArrowRight", 39, 0.20f, 0.72f, true),
-        VirtualKeySpec("down", "▼", "ArrowDown", "ArrowDown", 40, 0.13f, 0.84f, true),
-        VirtualKeySpec("hard_drop", "⤓", " ", "Space", 32, 0.13f, 0.60f, true),
-        VirtualKeySpec("rot_ccw", "↺", "z", "KeyZ", 90, 0.72f, 0.78f, true),
-        VirtualKeySpec("rot_cw", "↻", "ArrowUp", "ArrowUp", 38, 0.85f, 0.72f, true),
-        VirtualKeySpec("hold", "HOLD", "c", "KeyC", 67, 0.78f, 0.58f, true),
-        VirtualKeySpec("rot_180", "180°", "a", "KeyA", 65, 0.62f, 0.84f, false),
-        VirtualKeySpec("retry", "↻R", "r", "KeyR", 82, 0.06f, 0.14f, false),
-        VirtualKeySpec("esc", "ESC", "Escape", "Escape", 27, 0.06f, 0.04f, true)
+        VirtualKeySpec("left", "◀", "D-Pad Left", 14, 0.06f, 0.72f, true),
+        VirtualKeySpec("right", "▶", "D-Pad Right", 15, 0.20f, 0.72f, true),
+        VirtualKeySpec("down", "▼", "D-Pad Down", 13, 0.13f, 0.84f, true),
+        VirtualKeySpec("hard_drop", "⤓", "D-Pad Up", 12, 0.13f, 0.60f, true),
+        VirtualKeySpec("rot_ccw", "B / ↺", "Xbox B", 1, 0.72f, 0.78f, true),
+        VirtualKeySpec("rot_cw", "A / ↻", "Xbox A", 0, 0.85f, 0.72f, true),
+        VirtualKeySpec("hold", "LB", "Xbox LB", 4, 0.78f, 0.58f, true),
+        VirtualKeySpec("rot_180", "X", "Xbox X", 2, 0.62f, 0.84f, false),
+        VirtualKeySpec("retry", "BACK", "Xbox Back", 8, 0.06f, 0.14f, false),
+        VirtualKeySpec("esc", "START", "Xbox Start", 9, 0.06f, 0.04f, true)
     )
 
     private var overlayEnabled: Boolean = prefs.getBoolean("overlay_enabled", true)
@@ -149,12 +148,12 @@ class VirtualKeyOverlay(
                     when (event.actionMasked) {
                         MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                             v.background = makeButtonBg(pressed = true, editing = false)
-                            onKeyEvent("keydown", spec)
+                            onButtonStateChanged(true, spec)
                             true
                         }
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
                             v.background = makeButtonBg(pressed = false, editing = false)
-                            onKeyEvent("keyup", spec)
+                            onButtonStateChanged(false, spec)
                             true
                         }
                         else -> true
@@ -279,7 +278,7 @@ class VirtualKeyOverlay(
         val checkBoxes = mutableListOf<Pair<VirtualKeySpec, CheckBox>>()
         defaultKeys.forEach { spec ->
             val cb = CheckBox(context).apply {
-                text = "${spec.label} (${spec.code})"
+                text = "${spec.label} (${spec.gamepadName})"
                 setTextColor(Color.LTGRAY)
                 isChecked = prefs.getBoolean("vis_${spec.id}", spec.defaultVisible)
                 setOnCheckedChangeListener { _, checked ->

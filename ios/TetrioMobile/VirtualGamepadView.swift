@@ -34,6 +34,9 @@ final class VirtualGamepadStore: ObservableObject {
     @Published var buttonScale: Double {
         didSet { UserDefaults.standard.set(buttonScale, forKey: "button_scale") }
     }
+    @Published var webZoom: Double {
+        didSet { UserDefaults.standard.set(webZoom, forKey: "web_zoom") }
+    }
     @Published var editMode: Bool = false
 
     private let keysStorageKey = "tetrio_virtual_360_v2"
@@ -42,6 +45,7 @@ final class VirtualGamepadStore: ObservableObject {
         self.overlayEnabled = UserDefaults.standard.object(forKey: "overlay_enabled") as? Bool ?? true
         self.buttonOpacity = UserDefaults.standard.object(forKey: "button_opacity") as? Double ?? 0.65
         self.buttonScale = UserDefaults.standard.object(forKey: "button_scale") as? Double ?? 1.0
+        self.webZoom = UserDefaults.standard.object(forKey: "web_zoom") as? Double ?? 0.75
 
         if let data = UserDefaults.standard.data(forKey: keysStorageKey),
            let decoded = try? JSONDecoder().decode([VirtualKeySpec].self, from: data) {
@@ -70,10 +74,11 @@ struct VirtualGamepadView: View {
     var lastWebHapticStatus: String = "Esperando señal de la web..."
     let onButtonStateChanged: (_ isPressed: Bool, _ spec: VirtualKeySpec) -> Void
     var onTestVibration: (() -> Void)? = nil
+    var onWebZoomChanged: ((_ zoom: Double) -> Void)? = nil
 
     var body: some View {
         GeometryReader { geo in
-            let btnSize = CGFloat(60.0 * store.buttonScale)
+            let btnSize = CGFloat(46.0 * store.buttonScale)
 
             ZStack(alignment: .topTrailing) {
                 if store.overlayEnabled {
@@ -134,10 +139,18 @@ struct VirtualGamepadView: View {
                     .foregroundColor(.gray)
                 Slider(value: $store.buttonOpacity, in: 0.2...1.0)
 
-                Text("Tamaño: \(Int(store.buttonScale * 100))%")
+                Text("Tamaño botones: \(Int(store.buttonScale * 100))%")
                     .font(.caption)
                     .foregroundColor(.gray)
-                Slider(value: $store.buttonScale, in: 0.6...1.5)
+                Slider(value: $store.buttonScale, in: 0.5...1.5)
+
+                Text("Zoom web: \(Int(store.webZoom * 100))%")
+                    .font(.caption)
+                    .foregroundColor(.gray)
+                Slider(value: $store.webZoom, in: 0.5...1.2)
+                    .onChange(of: store.webZoom) { newVal in
+                        onWebZoomChanged?(newVal)
+                    }
 
                 Divider().background(Color.gray)
 
@@ -213,7 +226,7 @@ private struct VirtualKeyButton: View {
         let centerY = CGFloat(spec.yRatio) * maxH + size / 2
 
         Text(spec.label)
-            .font(.system(size: spec.label.count > 2 ? 12 : 20, weight: .bold))
+            .font(.system(size: spec.label.count > 2 ? 10 : 16, weight: .bold))
             .foregroundColor(.white)
             .frame(width: size, height: size)
             .background(

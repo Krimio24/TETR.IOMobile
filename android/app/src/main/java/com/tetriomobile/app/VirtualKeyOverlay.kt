@@ -30,7 +30,8 @@ data class VirtualKeySpec(
 
 class VirtualKeyOverlay(
     context: Context,
-    private val onButtonStateChanged: (isPressed: Boolean, spec: VirtualKeySpec) -> Unit
+    private val onButtonStateChanged: (isPressed: Boolean, spec: VirtualKeySpec) -> Unit,
+    private val onWebZoomChanged: ((Float) -> Unit)? = null
 ) : FrameLayout(context) {
 
     private val prefs = context.getSharedPreferences("tetrio_virtual_keys", Context.MODE_PRIVATE)
@@ -52,6 +53,7 @@ class VirtualKeyOverlay(
     private var editMode: Boolean = false
     private var buttonAlpha: Float = prefs.getFloat("button_alpha", 0.65f)
     private var buttonScale: Float = prefs.getFloat("button_scale", 1.0f)
+    private var webZoom: Float = prefs.getFloat("web_zoom", 0.75f)
 
     private val keyViews = mutableMapOf<String, TextView>()
     private val settingsButton: TextView
@@ -262,6 +264,25 @@ class VirtualKeyOverlay(
                     buttonScale = 0.5f + (p / 100f)
                     prefs.edit().putFloat("button_scale", buttonScale).apply()
                     applyAllButtonStates()
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+        })
+
+        container.addView(TextView(context).apply {
+            text = "Zoom web"
+            setTextColor(Color.LTGRAY)
+            setPadding(0, dp(8), 0, dp(2))
+        })
+        container.addView(SeekBar(context).apply {
+            max = 70
+            progress = ((webZoom - 0.5f) * 100f).roundToInt().coerceIn(0, 70)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                    webZoom = 0.5f + (p / 100f)
+                    prefs.edit().putFloat("web_zoom", webZoom).apply()
+                    onWebZoomChanged?.invoke(webZoom)
                 }
                 override fun onStartTrackingTouch(sb: SeekBar?) {}
                 override fun onStopTrackingTouch(sb: SeekBar?) {}

@@ -218,6 +218,9 @@ class MainActivity : AppCompatActivity() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     view?.evaluateJavascript(VIRTUAL_360_SHIM_JS, null)
+                    val prefs = getSharedPreferences("tetrio_virtual_keys", Context.MODE_PRIVATE)
+                    val zoom = prefs.getFloat("web_zoom", 0.75f)
+                    view?.evaluateJavascript("document.documentElement.style.zoom = '$zoom';", null)
                 }
 
                 override fun shouldOverrideUrlLoading(
@@ -235,9 +238,15 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        overlay = VirtualKeyOverlay(this) { isPressed, spec ->
-            dispatchGamepadButtonToWebView(isPressed, spec)
-        }
+        overlay = VirtualKeyOverlay(
+            context = this,
+            onButtonStateChanged = { isPressed, spec ->
+                dispatchGamepadButtonToWebView(isPressed, spec)
+            },
+            onWebZoomChanged = { zoom ->
+                webView.evaluateJavascript("document.documentElement.style.zoom = '$zoom';", null)
+            }
+        )
 
         root.addView(webView)
         root.addView(

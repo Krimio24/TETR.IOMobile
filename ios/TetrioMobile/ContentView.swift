@@ -8,8 +8,12 @@ struct ContentView: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            WebView(url: targetURL, bridge: bridge)
-                .ignoresSafeArea()
+            WebView(
+                url: targetURL,
+                bridge: bridge,
+                initialZoom: UserDefaults.standard.object(forKey: "web_zoom") as? Double ?? 0.75
+            )
+            .ignoresSafeArea()
 
             VirtualGamepadView(
                 lastWebHapticStatus: bridge.lastWebHapticStatus,
@@ -21,6 +25,9 @@ struct ContentView: View {
                 },
                 onTestVibration: {
                     bridge.testVibration()
+                },
+                onWebZoomChanged: { zoom in
+                    bridge.applyWebZoom(zoom)
                 }
             )
         }

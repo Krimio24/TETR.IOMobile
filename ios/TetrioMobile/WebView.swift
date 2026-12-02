@@ -89,6 +89,14 @@ final class WebViewControllerBridge: ObservableObject {
         }
     }
 
+    func applyWebZoom(_ zoom: Double) {
+        DispatchQueue.main.async {
+            if #available(iOS 14.0, *) {
+                self.webView?.pageZoom = CGFloat(zoom)
+            }
+        }
+    }
+
     func testVibration() {
         DispatchQueue.main.async {
             self.haptics.playRumble(durationMs: 180, strongMagnitude: 0.9, weakMagnitude: 0.9)
@@ -99,6 +107,7 @@ final class WebViewControllerBridge: ObservableObject {
 struct WebView: UIViewRepresentable {
     let url: URL
     @ObservedObject var bridge: WebViewControllerBridge
+    var initialZoom: Double = 0.75
 
     private static let virtual360ShimJS = """
     (function() {
@@ -269,6 +278,9 @@ struct WebView: UIViewRepresentable {
         webView.backgroundColor = .black
         webView.scrollView.backgroundColor = .black
         webView.scrollView.bounces = false
+        if #available(iOS 14.0, *) {
+            webView.pageZoom = CGFloat(initialZoom)
+        }
         webView.navigationDelegate = context.coordinator
 
         bridge.webView = webView
